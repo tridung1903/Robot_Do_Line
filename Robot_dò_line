@@ -1,0 +1,119 @@
+// ====== KHAI BÁO CHÂN ======
+#define LEFT_MOTOR_RPWM 5
+#define LEFT_MOTOR_LPWM 6
+#define LEFT_MOTOR_R_EN 7
+#define LEFT_MOTOR_L_EN 8
+
+#define RIGHT_MOTOR_RPWM 9
+#define RIGHT_MOTOR_LPWM 10
+#define RIGHT_MOTOR_R_EN 11
+#define RIGHT_MOTOR_L_EN 12
+
+#define ENCODER_LEFT_A 18
+#define ENCODER_LEFT_B 20
+#define ENCODER_RIGHT_A 19
+#define ENCODER_RIGHT_B 21
+
+int sensorPins[5] = {A0, A1, A2, A3, A4};   // 5 mắt dò line
+
+// ====== BIẾN PID ======
+float Kp = 25;     // hệ số P
+float Ki = 0.1;
+float Kd = 22+; 
+
+float error = 0, lastError = 0, integral = 0;
+
+// ====== BIẾN ĐỘNG CƠ ======
+int baseSpeed = 50;    // tốc độ cơ bản
+int maxSpeed = 75;     // tốc độ tối đa
+
+// ====== HÀM ĐIỀU KHIỂN ĐỘNG CƠ ======
+void setMotor(int Rpwm, int Lpwm, int EN_R, int EN_L, int speed) {
+  if (speed > 0) {
+    digitalWrite(EN_R, HIGH);
+    digitalWrite(EN_L, HIGH);
+    analogWrite(Rpwm, speed);
+    analogWrite(Lpwm, 0);
+  } else {
+    digitalWrite(EN_R, HIGH);
+    digitalWrite(EN_L, HIGH);
+    analogWrite(Rpwm, 0);
+    analogWrite(Lpwm, -speed);
+  }
+}
+
+void setMotorLeft(int speed) {
+  setMotor(LEFT_MOTOR_RPWM, LEFT_MOTOR_LPWM, LEFT_MOTOR_R_EN, LEFT_MOTOR_L_EN, speed);
+}
+
+void setMotorRight(int speed) {
+  setMotor(RIGHT_MOTOR_RPWM, RIGHT_MOTOR_LPWM, RIGHT_MOTOR_R_EN, RIGHT_MOTOR_L_EN, speed);
+}
+
+// ====== ĐỌC CẢM BIẾN VÀ TÍNH ERROR ======
+int readSensors() {
+  int weights[5] = {-2, -1, 0, 1, 2};
+  int sum = 0, count = 0;
+
+  for (int i = 0; i < 5; i++) {
+    int value = analogRead(sensorPins[i]);
+    if (value < 500) { // line màu đen
+      sum += weights[i];
+      count++;
+    }
+  }
+
+  if (count == 0) {
+    return lastError; // nếu mất line -> giữ error cũ
+  }
+
+  return sum / count;
+}
+
+// ====== PID CONTROL ======
+int pidControl(int error) {
+  integral += error;
+  int derivative = error - lastError;
+  int output = Kp * error + Ki * integral + Kd * derivative;
+  lastError = error;
+  return output;
+}
+
+// ====== SETUP ======
+void setup() {
+  Serial.begin(9600);
+
+  pinMode(LEFT_MOTOR_R_EN, OUTPUT);
+  pinMode(LEFT_MOTOR_L_EN, OUTPUT);
+  pinMode(RIGHT_MOTOR_R_EN, OUTPUT);
+  pinMode(RIGHT_MOTOR_L_EN, OUTPUT);
+
+  setMotorLeft(0);
+  setMotorRight(0);
+
+  Serial.println("Khoi dong... doi 10 giay truoc khi chay!");
+  delay(10000); // ⏳ chờ 10 giây
+  Serial.println("Bat dau chay!");
+}
+
+// ====== LOOP ======
+void loop() {
+  error = readSensors();
+  int correction = pidControl(error);
+
+  int leftSpeed = baseSpeed - correction;
+  int rightSpeed = baseSpeed + correction;
+
+  leftSpeed = constrain(leftSpeed, -maxSpeed, maxSpeed);
+  rightSpeed = constrain(rightSpeed, -maxSpeed, maxSpeed);
+
+  setMotorLeft(leftSpeed);
+  setMotorRight(rightSpeed);
+
+  Serial.print("Error: ");
+  Serial.print(error);
+  Serial.print(" | L: ");
+  Serial.print(leftSpeed);
+  Serial.print(" | R: ");
+  Serial.println(rightSpeed);
+}
